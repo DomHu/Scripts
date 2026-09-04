@@ -211,7 +211,7 @@ end
 %% MAKE Emissions rates for the seven experiments
 Data.emissionRate = cell(1,NExps);
 
-for iexp = 1:NExps
+for iexp = 1:1
     t = Data.atm_temp{iexp}(:,1);
     Data.emissionRate{iexp} = [t zeros(size(t))];
 end
@@ -249,6 +249,12 @@ E(idx) = 0.075*(1 - (t(idx)-410000)/80000);
 
 Data.emissionRate{1}(:,2) = E;
 
+for iexp = 2:NExps
+    t = Data.atm_temp{iexp}(:,1);
+    Data.emissionRate{iexp} = [t zeros(size(t))];
+end
+
+
 % Experiment 2: constant 0.05 PgC yr-1 for 400 kyrs
 Data.emissionRate{2}(:,2) = 0.05 * (Data.emissionRate{2}(:,1) <= 400000);
 
@@ -277,7 +283,7 @@ E(t > 700000) = 0;
 
 Data.emissionRate{6}(:,2) = E;
 
-% Calculate total emissions
+%% Calculate total emissions
 totEm = zeros(1,numel(expIdx));
 
 for ii = 1:numel(expIdx)
@@ -288,6 +294,31 @@ for ii = 1:numel(expIdx)
     
     totEm(ii) = trapz(t,E);           % PgC
 end
+
+%% Calculate cumulative CO2 sequestration
+totOCburial = zeros(1,numel(expIdx));
+totSiWeath  = zeros(1,numel(expIdx));
+
+for ii = 1:numel(expIdx)
+
+    i = expIdx(ii);
+
+    % Organic carbon burial
+    tOC = Data.POC_burial{i}(:,1);      % yr
+    FOC = Data.POC_burial{i}(:,2);      % mol C yr^-1
+
+    % Silicate weathering
+    tSi = Data.fweather_CaSiO3{i}(:,1); % yr
+    FSi = Data.fweather_CaSiO3{i}(:,2); % mol C yr^-1
+
+    % Integrate over time
+%     totOCburial(ii) = trapz(tOC,FOC);   % mol C
+%     totSiWeath(ii)  = trapz(tSi,FSi);   % mol C
+    totOCburial(ii) = trapz(tOC,FOC) * 12e-15;   % PgC
+    totSiWeath(ii)  = trapz(tSi,FSi) * 12e-15;   % PgC
+end
+
+
 
 %% Calculate frame distribution!
 % lots of frames during the rapid early response,
