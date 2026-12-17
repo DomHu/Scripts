@@ -1900,6 +1900,12 @@ if ~isempty(overlaydataid)
         end
     end
 end
+
+% dh: calculate mean value
+mean_map = mean(zm(~isnan(zm)));
+% add to output structure later
+% OUTPUT.mean_map = mean_map;
+
 %
 % *********************************************************************** %
 
@@ -2230,7 +2236,7 @@ if (plot_main == 'y')
     %
     % *** CREATE COLOR BAR ********************************************** %
     %
-    if false % dh no colobar
+    if true % dh no colobar
     if (~((data_only == 'y') && (data_siteonly == 'y')))
         %
         set(gcf,'CurrentAxes',fh(3));
@@ -2590,3 +2596,8 @@ if ~isempty(exp_2)
 end
 %
 % *********************************************************************** %
+
+% dh add to output structure
+OUTPUT.mean_map = mean_map;
+
+
