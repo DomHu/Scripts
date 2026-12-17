@@ -1,22 +1,70 @@
 function fig = plot_spinup(expname, savePDF)
-% PLOT_SPINUP Plot the main cGENIE SPIN0 convergence diagnostics.
-% Run from the directory containing cgenie_output, e.g.
+% PLOT_SPINUP Plot cGENIE SPIN0 convergence diagnostics.
+% Accepts an experiment name or a .tar.gz archive:
 %
 %   plot_spinup('EXAMPLE.p0251b.PO4.SPIN0')
-%   plot_spinup('EXAMPLE.p0251b.PO4.SPIN0', true)  % also save PDF
+%   plot_spinup('EXAMPLE.p0251b.PO4.SPIN0.tar.gz')
+%   plot_spinup('cgenie_archive/EXAMPLE.p0251b.PO4.SPIN0.tar.gz')
 %
-% Compatible with MATLAB R2019b. Missing output files are skipped.
-% The time coordinate follows the original cGENIE output, in kyr.
+% Searches the current directory, cgenie_output and cgenie_archive.
+% For archives, extracts only BIOGEM series files into a temporary folder.
+% Saves PLOTS/<experiment>_YYYY-MM-DD.pdf by default.
+% Use plot_spinup(expname,false) to plot without saving.
+%
+% MATLAB R2019b on Linux with GNU tar.
+% Model time coordinates are retained, converted from years to kyr.
 
 if nargin < 2
-    savePDF = false;
+    savePDF = true;
 end
 
-outDir = fullfile('cgenie_output', expname);
-dataDir = fullfile(outDir, 'biogem');
+inputName = char(expname);
+[~,base,ext] = fileparts(inputName);
+expname = regexprep([base ext], '\.tar\.gz$', '');
+archiveRequested = endsWith(inputName,'.tar.gz');
 
-if ~isfolder(dataDir)
-    error('BIOGEM output directory not found: %s', dataDir);
+% Prefer unpacked output if an archive was not explicitly requested.
+if ~archiveRequested && isfolder(fullfile(inputName,'biogem'))
+    dataDir = fullfile(inputName,'biogem');
+elseif ~archiveRequested && isfolder(fullfile('cgenie_output',expname,'biogem'))
+    dataDir = fullfile('cgenie_output',expname,'biogem');
+else
+    % Locate the .tar.gz archive.
+    archiveName = [expname '.tar.gz'];
+    candidates = {fullfile(pwd,archiveName), ...
+                  fullfile('cgenie_archive',archiveName), ...
+                  fullfile('cgenie_output',archiveName)};
+    if archiveRequested
+        candidates = [{inputName}, candidates];
+    end
+    found = find(cellfun(@isfile,candidates),1,'first');
+    if isempty(found)
+        error('Cannot find unpacked BIOGEM output or archive for %s.',expname);
+    end
+    archive = candidates{found};
+    fprintf('Reading archive: %s\n',archive);
+
+    % Extract only the required type of output files (not restart files,
+    % sediment cores, or netCDF output). GNU tar is available on Linux.
+    tempDir = tempname;
+    mkdir(tempDir);
+    cleanupObj = onCleanup(@() rmdir(tempDir,'s')); %#ok<NASGU>
+    cmd = ['tar -xzf ' shellquote(archive) ' -C ' shellquote(tempDir) ...
+           ' --wildcards --no-anchored -- ' ...
+           shellquote('biogem/biogem_series_*.res')];
+    [status,msg] = system(cmd);
+    if status ~= 0
+        error('Could not extract BIOGEM series from %s:\n%s',archive,msg);
+    end
+
+    % Handle archives with different enclosing directory structures.
+    files = dir(fullfile(tempDir,'**','biogem_series_*.res'));
+    dirs = unique({files.folder});
+    if numel(dirs) ~= 1
+        error('Expected one BIOGEM time-series folder in archive %s; found %d.', ...
+              archive,numel(dirs));
+    end
+    dataDir = dirs{1};
 end
 
 % File suffix, title, data column, unit conversion, y-axis label
@@ -101,10 +149,25 @@ end
 sgtitle(expname,'Interpreter','none');
 
 if savePDF
+    plotDir = 'PLOTS';
+    if ~isfolder(plotDir)
+        mkdir(plotDir);
+    end
+    pdfName = sprintf('%s_%s.pdf',expname,datestr(now,'yyyy-mm-dd'));
+    pdfFile = fullfile(plotDir,pdfName);
+
     set(fig,'PaperOrientation','landscape');
     set(fig,'PaperUnits','centimeters','PaperSize',[36 22], ...
         'PaperPosition',[0 0 36 22]);
-    print(fig,fullfile(outDir,'spinup_timeseries.pdf'),'-dpdf','-painters');
+    print(fig,pdfFile,'-dpdf','-painters');
+    fprintf('Saved: %s\n',pdfFile);
 end
 
+end
+
+function q = shellquote(s)
+% Safely quote a filename or pattern for the Linux shell.
+sq = char(39);
+dq = char(34);
+q = [sq strrep(char(s),sq,[sq dq sq dq sq]) sq];
 end
